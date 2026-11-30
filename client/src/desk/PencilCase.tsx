@@ -19,6 +19,7 @@ const TOOLS: { mode: Mode; file: string; label: string }[] = [
  */
 export function PencilCase({ objects, mode, onMode, stage }: { objects: Record<string, DeskObjectSpec>; mode: Mode; onMode(m: Mode): void; stage: { w: number; h: number } }) {
   const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<Mode | null>(null);
   const props = useLibrary((st) => st.props);
   useEffect(() => {
     if (!open) return;
@@ -28,12 +29,22 @@ export function PencilCase({ objects, mode, onMode, stage }: { objects: Record<s
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
+  // The tool lifts at once: changing tools redoes the page, and that can wait a frame.
+  const pick = (tool: Mode) => {
+    setPicked(tool);
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        onMode(tool);
+        setPicked(null);
+      }),
+    );
+  };
   const items = Object.entries(objects).filter(([, spec]) => spec.onActivate);
   return (
     <div className={s.case} data-open={open ? '' : undefined} style={{ width: stage.w, top: stage.h - 140 }}>
       <div className={s.tools} role="radiogroup" aria-label={t.desk.penTray}>
         {TOOLS.map((tool) => (
-          <button key={tool.mode} type="button" role="radio" aria-checked={mode === tool.mode} aria-label={tool.label} className={s.tool} data-tool={tool.mode} onClick={() => onMode(tool.mode)}>
+          <button key={tool.mode} type="button" role="radio" aria-checked={(picked ?? mode) === tool.mode} aria-label={tool.label} className={s.tool} data-tool={tool.mode} onClick={() => pick(tool.mode)}>
             <img src={libraryUrl(tool.file)} alt="" draggable={false} />
           </button>
         ))}
@@ -42,24 +53,29 @@ export function PencilCase({ objects, mode, onMode, stage }: { objects: Record<s
         <span className={s.pull} aria-hidden="true" />
         {t.desk.tray}
       </button>
-      <div className={s.tray} hidden={!open}>
-        {items.map(([id, spec]) => {
-          const prop = props[id];
-          return (
-            <button
-              key={id}
-              type="button"
-              className={s.item}
-              onClick={() => {
-                spec.onActivate?.();
-                setOpen(false);
-              }}
-            >
-              <img src={spec.src ?? (prop ? libraryUrl(prop.file) : '')} alt="" draggable={false} />
-              <span>{spec.label}</span>
-            </button>
-          );
-        })}
+      <div className={s.pocket}>
+        <div className={s.slide}>
+          <div className={s.felt} />
+          <div className={s.tray} inert={!open}>
+            {items.map(([id, spec]) => {
+              const prop = props[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={s.item}
+                  onClick={() => {
+                    spec.onActivate?.();
+                    setOpen(false);
+                  }}
+                >
+                  <img src={spec.src ?? (prop ? libraryUrl(prop.file) : '')} alt="" draggable={false} />
+                  <span>{spec.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );
